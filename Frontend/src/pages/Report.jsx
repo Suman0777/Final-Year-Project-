@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import PageTransition from "../components/PageTransition";
 import "./Report.css";
+import { LocateFixed, LocateOff } from "lucide-react";
 
 export default function Report() {
   const navigate = useNavigate();
@@ -13,7 +14,101 @@ export default function Report() {
   const [cameraActive, setCameraActive] = useState(false);
   const [image, setImage] = useState(null);
   const [cameraError, setCameraError] = useState("");
+  const [isLocationOn, setIsLocationOn] = useState(true);
+  const [location, setLocation] = useState("");
+  const [locationError, setLocationError] = useState("");
+  const [coordinates, setCoordinates] = useState(null);
+  const [isLoadingLocation, setIsLoadingLocation] = useState(false);
 
+  const handleLocationToggle = () => {
+  if (isLocationOn) {
+    setIsLocationOn(false);
+    setLocation("");
+    setCoordinates(null);
+    setLocationError("");
+  } else {
+    setIsLocationOn(true);
+    getCurrentLocation();
+  }
+};
+
+
+  useEffect(() => {
+  if (isLocationOn) {
+    getCurrentLocation();
+  }
+}, []);
+
+  const getCurrentLocation = () => {
+  if (!navigator.geolocation) {
+    setLocationError("Geolocation is not supported by your browser.");
+    return;
+  }
+
+  setIsLoadingLocation(true);
+  setLocationError("");
+
+  navigator.geolocation.getCurrentPosition(
+    async (position) => {
+      const latitude = position.coords.latitude;
+      const longitude = position.coords.longitude;
+
+
+      //latitude and longitude nikal rha h
+      setCoordinates({ latitude, longitude });
+      
+      try {
+        // Convert coordinates into a readable address
+        const response = await fetch(
+          `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`
+        );
+
+        if (!response.ok) {
+          throw new Error("Unable to fetch address.");
+        }
+
+        const data = await response.json();
+
+        setLocation(data.display_name || `${latitude}, ${longitude}`);
+      } catch (error) {
+        setLocation(`${latitude}, ${longitude}`);
+        setLocationError("Could not fetch address. Showing coordinates instead.");
+      } finally {
+        setIsLoadingLocation(false);
+      }
+    },
+
+    (error) => {
+      setIsLoadingLocation(false);
+
+      switch (error.code) {
+        case error.PERMISSION_DENIED:
+          setLocationError("Location permission denied. Please allow location access.");
+          break;
+
+        case error.POSITION_UNAVAILABLE:
+          setLocationError("Location information is unavailable.");
+          break;
+
+        case error.TIMEOUT:
+          setLocationError("Location request timed out. Please try again.");
+          break;
+
+        default:
+          setLocationError("Unable to get your current location.");
+      }
+
+      setIsLocationOn(false);
+    },
+
+    {
+      enableHighAccuracy: true,
+      timeout: 15000,
+      maximumAge: 0,
+    }
+  );
+};
+  
   async function startCamera() {
     try {
       setCameraError("");
@@ -222,34 +317,35 @@ export default function Report() {
                   </svg>
 
                   <input
-                    type="text"
-                    placeholder="Enter address or tap to set location"
-                    className="field-input"
-                  />
+                      type="text"
+                      placeholder={
+                        isLoadingLocation
+                          ? "Detecting your current location..."
+                          : "Enter address or tap to set location"
+                      }
+                      className="field-input"
+                      value={location}
+                      onChange={(e) => setLocation(e.target.value)}
+                    />
                 </div>
 
-                <button id="location-btn" type="button">
-                  <svg
-                    xmlns="http://www.w3.org/2000/svg"
-                    width="24"
-                    height="24"
-                    viewBox="0 0 24 24"
-                    fill="none"
-                    stroke="currentColor"
-                    stroke-width="2"
-                    stroke-linecap="round"
-                    stroke-linejoin="round"
-                    class="lucide lucide-locate-fixed preview-icon"
-                  >
-                    <line x1="2" x2="5" y1="12" y2="12" />
-                    <line x1="19" x2="22" y1="12" y2="12" />
-                    <line x1="12" x2="12" y1="2" y2="5" />
-                    <line x1="12" x2="12" y1="19" y2="22" />
-                    <circle cx="12" cy="12" r="7" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                  Use my location
+                <button
+                  id="location-btn"
+                  type="button"
+                  onClick={handleLocationToggle}
+                >
+                  {isLocationOn ? (
+                    <LocateFixed size={18} />
+                  ) : (
+                    <LocateOff size={18} />
+                  )}
+
+                  {isLocationOn ? "Location On" : "Location Off"}
                 </button>
+
+                {locationError && (
+                  <p className="camera-error">{locationError}</p>
+                )}
               </div>
             </div>
 
